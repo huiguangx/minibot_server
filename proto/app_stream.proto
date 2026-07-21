@@ -1,0 +1,138 @@
+syntax = "proto3";
+
+package magiclab_app;
+
+import "app_common.proto";
+
+// 摄像头位置
+enum CameraPosition {
+  HEAD    = 0;  // 头部双目
+  FRONT   = 1;  // 胸前 RGBD
+  BACKEND = 2;  // 后背 tof
+}
+
+// 视频服务
+service StreamService {
+  // 开启 WebRTC 视频推流（预备阶段）
+  // 流程：前端发起 → 后端通知 video worker 启动 → worker 就绪
+  //      → 后端回 OpenStreamResponse（含 stream_id + ice_servers）
+  //      → 前端拿到响应后再创建 PeerConnection 并发起 Offer
+  rpc streamOpen(StreamRequest) returns (OpenStreamResponse) {}
+  // 关闭推流
+  rpc streamClose(CloseStreamRequest) returns (EmptyResponse) {}
+  // 前端把 SDP Offer 发给后端，后端回 Answer
+  rpc streamSdpOffer(SdpOfferRequest) returns (SdpAnswerResponse) {}
+  // 交换 ICE Candidate（前端 → 后端，后端→前端走 STREAM 主动推送）
+  rpc streamIceCandidate(IceCandidateRequest) returns (EmptyResponse) {}
+
+  rpc streamCallStart(EmptyRequest) returns (EmptyResponse) {}
+  rpc streamCallStop(EmptyRequest) returns (EmptyResponse) {}
+
+  // 拍照：触发一次拍照，结果通过 WsResponse.payload(=TakePhotoResponse) 返回
+  rpc streamPhoto(PhotoRequest) returns (TakePhotoResponse) {}
+
+  // 录像：开始 / 停止录制视频
+  // - streamRecord 返回 StartRecordResponse（含 record_id）
+  // - streamRecordStop  返回 StopRecordResponse（含视频 URL、时长等）
+  rpc streamRecordStart(RecordRequest) returns (StartRecordResponse) {}
+  rpc streamRecordStop(RecordRequest) returns (StopRecordResponse) {}
+}
+
+// ---------------------------------------------------------------------------
+// 推流（WebRTC 信令）
+// ---------------------------------------------------------------------------
+
+// 推流请求（前端只指定要哪一路摄像头）
+message StreamRequest {
+  CameraPosition position = 1;
+}
+
+// 推流响应（WsResponse.payload 反序列化为该消息）
+// 后端在 video worker 就绪后回包，告诉前端"可以开始信令了"
+// 前端拿到此响应后：
+//   1. new RTCPeerConnection({iceServers: ice_servers})
+//   2. createOffer() → 通过 sendSdpOffer 发给后端
+message OpenStreamResponse {
+  string stream_id = 1;  // 流标识，后续 closeStream / sendSdpOffer /
+                         // sendIceCandidate 都用这个 ID 关联
+
+  // ICE 服务器配置（NAT 穿透必须）
+  repeated IceServer ice_servers = 2;
+}
+
+// 关闭推流请求
+message CloseStreamRequest {
+  string stream_id = 1;
+}
+
+// 前端生成的 SDP Offer
+// 响应：WsResponse.payload = SdpAnswerResponse（后端返回的 Answer）
+message SdpOfferRequest {
+  string stream_id = 1;
+  string sdp_offer = 2;  // 前端 createOffer() 生成的 SDP
+}
+
+// 后端返回的 SDP Answer（sendSdpOffer 的响应 payload）
+message SdpAnswerResponse {
+  string stream_id  = 1;
+  string sdp_answer = 2;  // video worker createAnswer() 生成的 SDP
+}
+
+// 交换 ICE Candidate（前端 → 后端）
+message IceCandidateRequest {
+  string stream_id        = 1;
+  string candidate        = 2;  // candidate 字符串
+  int32  sdp_mline_index = 3;
+  string sdp_mid         = 4;
+}
+
+// STUN / TURN 服务器配置
+message IceServer {
+  repeated string urls = 1;     // 如 "stun:stun.l.google.com:19302"
+                                //    "turn:turn.example.com:3478"
+  string username      = 2;     // TURN 认证用户名（可选）
+  string credential    = 3;     // TURN 认证密码（可选）
+}
+
+// ---------------------------------------------------------------------------
+// 拍照
+// ---------------------------------------------------------------------------
+
+// 拍照请求
+message PhotoRequest {
+  CameraPosition position = 1;
+}
+
+// 拍照响应（WsResponse.payload 反序列化为该消息）
+message TakePhotoResponse {
+  string         url          = 1;  // 照片访问地址
+  int64          timestamp_ms = 2;  // 拍照时间戳（毫秒）
+  int32          width        = 3;  // 图片宽（像素，可选）
+  int32          height       = 4;  // 图片高（像素，可选）
+  CameraPosition position     = 5;  // 来源摄像头
+}
+
+// ---------------------------------------------------------------------------
+// 录像
+// ---------------------------------------------------------------------------
+
+// 录像请求
+message RecordRequest {
+  CameraPosition position  = 1;
+  string         record_id = 2;  // stopRecord 时填写，标识要停止的录制任务
+}
+
+// 录像开始响应
+message StartRecordResponse {
+  string         record_id     = 1;  // 录制任务 ID
+  int64          start_time_ms = 2;  // 录制开始时间戳（毫秒）
+  CameraPosition position      = 3;  // 来源摄像头
+}
+
+// 录像停止响应
+message StopRecordResponse {
+  string record_id   = 1;  // 对应的录制任务 ID
+  string url         = 2;  // 视频访问地址
+  int64  duration_ms = 3;  // 录制总时长（毫秒）
+  int64  size_bytes  = 4;  // 文件大小（字节，可选）
+}

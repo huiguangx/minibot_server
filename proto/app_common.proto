@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package magiclab_app;
+
+// 空请求消息
+message EmptyRequest {
+}
+
+// 空请应答
+message EmptyResponse {
+}

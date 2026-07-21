@@ -13,6 +13,7 @@
 //   字段名严格照 *_dto.g.dart 的 json['...'] key
 
 const express = require('express');
+const robot = require('./robot');
 
 const PORT = process.env.PORT || 3000;
 const SMS_CODE = process.env.SMS_CODE || '123456';
@@ -178,9 +179,14 @@ app.use((req, res) => {
   res.json(ok());
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n✅ minibot mock server → http://0.0.0.0:${PORT}`);
-  console.log(`   验证码万能码: ${SMS_CODE}`);
-  console.log(`   app 端改 cloud_config.dart baseUrl 为 http://<本机IP>:${PORT}\n`);
+robot.loadProto().then(() => {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n✅ minibot mock server → http://0.0.0.0:${PORT}`);
+    console.log(`   验证码万能码: ${SMS_CODE}`);
+    console.log(`   app 端改 cloud_config.dart baseUrl 为 http://<本机IP>:${PORT}`);
+    console.log(`   app 端改 robot ws url 为 ws://<本机IP>:${robot.WS_PORT || 9001}\n`);
+  });
+  robot.startWs();
+  robot.startMqtt();
 });
 

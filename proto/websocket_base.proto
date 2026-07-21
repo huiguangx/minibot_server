@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package magiclab_ws;
+
+// 消息类型
+enum MsgType {
+  UNDEFINE = 0;     // 未定义
+  REQUEST  = 1;     // 一次性请求（需要响应）
+  SUBSCRIBE   = 2;  // 订阅流式数据（持续推送）
+  UNSUBSCRIBE = 3;  // 一次性请求（需要响应）
+}
+
+// 请求信封
+message WsEnvelope {
+  // 请求唯一标识（幂等 + 防重放）
+  string id = 1;            ///< 唯一 ID
+  int64 timestamp_ms = 2;  ///< Unix 毫秒时间戳
+
+  // method+domain拼装完整的路由路径
+  // 格式: domain.method
+  // 示例:
+  //   - "MotionService.setMode"
+  //   - "VoiceService.speak"
+  //   - "SystemService.getStatus"
+  string method = 3;
+  string domain = 4;
+
+  // 消息类型
+  MsgType type = 5;
+
+  // protobuf 序列化后的业务消息（bytes）
+  // 根据 id 解析为具体的请求类型
+  bytes  payload = 6;
+}
+
+// 响应信封
+message WsResponse {
+  // 请求唯一标识（幂等 + 防重放）
+  string id = 1;
+
+  // 响应码（0=成功，非0=错误码）
+  int32  code        = 2;
+
+  // 响应消息
+  string message     = 3;
+  
+  // 响应数据（可选）
+  bytes  payload     = 4;
+}

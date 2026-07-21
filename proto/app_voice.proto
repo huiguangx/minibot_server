@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package magiclab_app;
+
+import "app_common.proto";
+
+// 语音服务
+service VoiceService {
+  rpc setVolume(Volume) returns (EmptyResponse) {}                    //设置扬声器音量
+  rpc getVolume(EmptyRequest) returns (VolumeResponse) {}             //获取扬声器音量
+  rpc playTts(TtsCommand) returns (EmptyResponse) {}                  //播放tts
+  rpc stopTts(EmptyRequest) returns (EmptyResponse) {}                //取消播放tts
+  rpc setTtsVoiceTone(VoiceToneRequest) returns (EmptyResponse) {}    //设置tts音色
+  rpc getTtsVoiceTone(EmptyRequest) returns (VoiceToneResponse) {}    //获取tts音色
+}
+
+// 音量设置
+message Volume {
+  int32 volume = 1;
+}
+
+// 音量响应
+message VolumeResponse {
+  int32 volume = 1;
+}
+
+// TTS 命令
+message TtsCommand {
+  string content = 1;
+
+  enum TtsPriority {
+    HIGH = 0;
+    MID = 1;
+    LOW = 2;
+  }
+  TtsPriority priority = 2;
+
+  enum TtsMode {
+    CLEARTOP = 0;
+    ADD = 1;
+    CLEARBUFFER = 2;
+  }
+  TtsMode mode = 3;
+}
+
+message VoiceToneRequest {
+  string tone = 1;              //tts音色
+}
+
+message VoiceToneResponse {
+  string tone = 1;              //tts音色
+}

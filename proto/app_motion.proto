@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package magiclab_app;
+
+import "app_common.proto";
+
+// 运动控制服务
+service MotionService {
+  rpc sendRockerCtl(stream Rocker) returns (EmptyResponse) {}               //双摇杆运动控制
+  rpc sendSpecificOrder(SpecificOrderRequest) returns (EmptyResponse) {}    //特技动作播放
+  rpc sendSpecificGait(SpecificGaitRequest) returns (EmptyResponse) {}      //机器人步态设置
+  rpc setSoftwareEmergency(EmptyRequest) returns (EmptyResponse) {}         //软件急停
+  rpc cancelSoftwareEmergency(EmptyRequest) returns (EmptyResponse) {}      //取消软件急停
+  rpc autoStartRobot(EmptyRequest) returns (EmptyResponse) {}               //一键站立
+  rpc autoStowRobot(EmptyRequest) returns (EmptyResponse) {}                //一键回收
+  rpc autoReturnCharge(EmptyRequest) returns (EmptyResponse) {}             //一键回充
+}
+
+// app左右摇杆控制
+// horizontal简写H（水平），app水平向右为x正方向
+// vertical简写V（垂直），app垂直向下为y正方向
+message Rocker {
+  double left_h = 1;
+  double left_v = 2;
+  double right_h = 3;
+  double right_v = 4;
+}
+
+//需要暴露的特定指令，对应的值为RobotState里边的order_id
+enum SpecificOrderType {
+  ORDER_NONE = 0;                              //无特技, 默认
+  START_ARM_SINGLE_JOINT_CTRL = 2;             //开始手臂单关节控制
+  RECOVERY_STAND = 103;                        //站立
+  HUMANOID_STORE_HAIRDRIER_HOLD = 320;         //伸手接
+  HUMANOID_STORE_HAIRDRIER_DEMONSTRATE = 321;  //演示
+  HUMANOID_STORE_HAIRDRIER_INTERRUPT = 322;    //打断
+
+  ORDER_CELEBRATE = 201;               // 庆祝
+  ORDER_SHAKE_HAND_REACHOUT = 217;     // 握手 - 伸出
+  ORDER_SHAKE_WITH_DRAW = 218;         // 握手 - 撤回
+  ORDER_NOD = 219;                     // 点头
+  ORDER_SHAKE = 220;                   // 摇头
+  ORDER_CIRCLE_HEAD = 221;             // 摇头晃脑
+  ORDER_GTEETING = 301;                // 打招呼
+  ORDER_POINT_GROUND = 302;            // 指地 -  伸出
+  ORDER_POINT_GROUND_WITH_DRAW = 303;  // 指定 - 撤回
+  ORDER_SPREAD_HAND = 304;             // 张手
+  ORDER_SPREAD_HAND_WITH_DRAW = 305;   // 张手 - 撤回
+  ORDER_TURN_AWAY = 306;               // 扭身朝后
+  ORDER_TURN_BACK = 307;               // 扭身朝前
+}
+
+message SpecificOrderRequest {
+  SpecificOrderType order = 1;
+  optional int64 send_timestamp_ms = 2;  //发送时间戳
+}
+
+//需要暴露的特定步态，对应的值为 RobotState 里边的 gait_id
+enum SpecificGaitType {
+  GAIT_NONE = 0;                //无步态, 默认
+  GAIT_RECOVERY_STAND = 1;      //站立
+  GAIT_BALANCE_STAND = 46;      //姿态展示
+  GAIT_DRAG_TEACH = 47;         //拖动示教
+  GAIT_HUMAN_LIKE_WALK = 78;    //拟人行走
+  GAIT_HUMAN_LIKE_RUN = 79;     //拟人奔跑
+  GAIT_LOWLEVEL_CONTROL = 200;  //SDK 底层控制
+}
+
+message SpecificGaitRequest {
+  SpecificGaitType gait = 1;
+  bool music_flag = 2;  // 是否启用配乐（透传到 /app/set_gait）
+}
