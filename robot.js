@@ -56,6 +56,10 @@ function encodePayload(typeName, obj) {
 // 只列「返回非 EmptyResponse」的 method；未列出的一律回空 payload（EmptyResponse）。
 // 来源：各 app_*.proto 的 service rpc 定义。
 const ROUTES = {
+  'NetworkService.configureWifi': {
+    type: 'ConfigureWifiResponse',
+    data: { sn: 'SN-MOCK-0001', lanIp: '192.168.1.35' },
+  },
   'VoiceService.getVolume': { type: 'VolumeResponse', data: { volume: 50 } },
   'VoiceService.getTtsVoiceTone': { type: 'VoiceToneResponse', data: { tone: 'default' } },
   'StreamService.streamOpen': {
@@ -209,4 +213,3 @@ function startMqtt() {
 }
 
 module.exports = { loadProto, startWs, startMqtt };
-

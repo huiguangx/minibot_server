@@ -9,3 +9,13 @@ message EmptyRequest {
 // 空请应答
 message EmptyResponse {
 }
+
+message ConfigureWifiRequest {
+  string ssid = 1;
+  string password = 2;
+}
+
+message ConfigureWifiResponse {
+  string sn = 1;
+  string lan_ip = 2;
+}

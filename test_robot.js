@@ -30,6 +30,7 @@ const robot = require('./robot');
   ws.send(enc({ id: 'req-1', domain: 'MotionService', method: 'setSoftwareEmergency', type: 1 }));
   ws.send(enc({ id: 'sub-1', domain: 'MotionService', method: 'watchState', type: 2 }));
   ws.send(enc({ id: 'vol-1', domain: 'VoiceService', method: 'getVolume', type: 1 }));
+  ws.send(enc({ id: 'wifi-1', domain: 'NetworkService', method: 'configureWifi', type: 1 }));
 
   await new Promise((r) => setTimeout(r, 2500));
   ws.send(enc({ id: 'sub-1', domain: 'MotionService', method: 'watchState', type: 3 }));
@@ -38,6 +39,7 @@ const robot = require('./robot');
   const req = got.filter((r) => r.id === 'req-1');
   const sub = got.filter((r) => r.id === 'sub-1');
   const vol = got.filter((r) => r.id === 'vol-1');
+  const wifi = got.filter((r) => r.id === 'wifi-1');
   assert.equal(req.length, 1, 'REQUEST 应回且仅回一帧');
   assert.equal(req[0].code, 0, 'REQUEST code 应为 0');
   assert.ok(sub.length >= 3, `SUBSCRIBE 应收到 ack + 多帧 tick，实收 ${sub.length}`);
@@ -49,7 +51,13 @@ const robot = require('./robot');
   const decoded = VolResp.decode(vol[0].payload);
   assert.equal(decoded.volume, 50, `VolumeResponse.volume 应为 50，实为 ${decoded.volume}`);
 
-  console.log(`\n✅ robot 自检通过：req=${req.length} sub=${sub.length} vol.volume=${decoded.volume}`);
+  const WifiResp = root2.lookupType('magiclab_app.ConfigureWifiResponse');
+  assert.equal(wifi.length, 1, 'configureWifi 应回一帧');
+  const wifiDecoded = WifiResp.decode(wifi[0].payload);
+  assert.equal(wifiDecoded.sn, 'SN-MOCK-0001');
+  assert.equal(wifiDecoded.lanIp, '192.168.1.35');
+
+  console.log(`\n✅ robot 自检通过：req=${req.length} sub=${sub.length} wifi.sn=${wifiDecoded.sn}`);
   process.exit(0);
 })().catch((e) => {
   console.error('❌ 自检失败:', e.message);
