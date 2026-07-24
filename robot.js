@@ -6,7 +6,7 @@
 //
 // 线格式（照 app 源码）：
 //   WS  ws://<ip>:9001  ← 客户端发 WsEnvelope(proto bytes)，服务端回 WsResponse(proto bytes)
-//   MQTT  订阅 robot/$sn/cmd（收 WsEnvelope），发布 robot/$sn/state（发 WsResponse）
+//   MQTT  订阅 /minibot/sub/$sn（收 WsEnvelope），按 app_id 发布 /minibot/pub/$appId
 //         cloud/* 发布 JSON CloudEvent（app 侧 MqttConnection 分流）
 
 const path = require('path');
@@ -25,6 +25,8 @@ const MsgTypeName = { 0: '未定义', 1: '请求', 2: '订阅', 3: '取消订阅
 
 // 短 id：只留前 8 位，日志好读
 const shortId = (id) => (id || '').slice(0, 8);
+const mqttResponseTopic = (appId) =>
+  appId && !/[\0/+#]/.test(appId) ? `/minibot/pub/${appId}` : null;
 
 let WsEnvelope, WsResponse, appRoot;
 
@@ -117,15 +119,15 @@ function handleEnvelope(buf, sendResp, subs) {
   switch (env.type) {
     case MsgType.REQUEST:
       console.log(`  📤 回复 code=0  ${replyDesc}`);
-      sendResp(okResponse(env.id, route));
+      sendResp(okResponse(env.id, route), env);
       break;
     case MsgType.SUBSCRIBE: {
       console.log(`  📤 订阅确认，之后每秒推送: ${replyDesc}`);
-      sendResp(okResponse(env.id, route, 'subscribed'));
+      sendResp(okResponse(env.id, route, 'subscribed'), env);
       // 每秒推一条同 id 的帧（同 route 的 payload），直到 UNSUBSCRIBE
       const timer = setInterval(() => {
         console.log(`  📤 推送 (id ${shortId(env.id)}): ${replyDesc}`);
-        sendResp(okResponse(env.id, route, 'tick'));
+        sendResp(okResponse(env.id, route, 'tick'), env);
       }, 1000);
       subs.set(env.id, timer);
       break;
@@ -137,7 +139,7 @@ function handleEnvelope(buf, sendResp, subs) {
         subs.delete(env.id);
       }
       console.log(`  📤 已停止推送 (id ${shortId(env.id)})`);
-      sendResp(okResponse(env.id, route, 'unsubscribed'));
+      sendResp(okResponse(env.id, route, 'unsubscribed'), env);
       break;
     }
     default:
@@ -164,7 +166,7 @@ function startWs() {
 }
 
 // ═══════════════ MQTT mock 机器人客户端 ═══════════════
-// 订阅 robot/$sn/cmd（收 app 发的信封），回 robot/$sn/state。
+// 订阅 /minibot/sub/$sn（收 app 发的信封），按信封 app_id 定向回复。
 // broker 未部署（MQTT_BROKER_URL 空）则跳过，你部署后设环境变量即用。
 function startMqtt() {
   if (!MQTT_BROKER_URL) {
@@ -172,19 +174,18 @@ function startMqtt() {
     console.log(`     MQTT_BROKER_URL=mqtt://<host>:1883 npm start`);
     return;
   }
-  const cmdTopic = `robot/${ROBOT_SN}/cmd`;
-  const stateTopic = `robot/${ROBOT_SN}/state`;
+  const cmdTopic = `/minibot/sub/${ROBOT_SN}`;
   console.log(`\n🔗 MQTT 连接中...`);
   console.log(`   broker: ${MQTT_BROKER_URL}`);
   console.log(`   订阅: ${cmdTopic}`);
-  console.log(`   发布: ${stateTopic}`);
+  console.log(`   响应: /minibot/pub/{appId}`);
 
   const client = mqtt.connect(MQTT_BROKER_URL);
   const subs = new Map();
 
   client.on('connect', () => {
     console.log(`✅ MQTT 已连接`);
-    client.subscribe(cmdTopic, (err) => {
+    client.subscribe(cmdTopic, { qos: 1 }, (err) => {
       if (err) {
         console.log(`  ⚠ 订阅失败: ${err.message}`);
       } else {
@@ -198,9 +199,14 @@ function startMqtt() {
     console.log(`\n📨 MQTT 收到消息 (${payload.length} bytes)`);
     handleEnvelope(
       payload,
-      (buf) => {
-        console.log(`📤 MQTT 发布响应到 ${stateTopic} (${buf.length} bytes)`);
-        client.publish(stateTopic, buf);
+      (buf, env) => {
+        const responseTopic = mqttResponseTopic(env.appId);
+        if (!responseTopic) {
+          console.log(`  ⚠ MQTT 信封缺少 app_id，无法确定响应 Topic，丢弃响应`);
+          return;
+        }
+        console.log(`📤 MQTT 发布响应到 ${responseTopic} (${buf.length} bytes)`);
+        client.publish(responseTopic, buf, { qos: 1, retain: false });
       },
       subs
     );
@@ -212,4 +218,10 @@ function startMqtt() {
   client.on('close', () => console.log(`🔌 MQTT 连接关闭`));
 }
 
-module.exports = { loadProto, startWs, startMqtt };
+module.exports = {
+  loadProto,
+  startWs,
+  startMqtt,
+  handleEnvelope,
+  mqttResponseTopic,
+};

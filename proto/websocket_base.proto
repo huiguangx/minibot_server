@@ -31,6 +31,9 @@ message WsEnvelope {
   // protobuf 序列化后的业务消息（bytes）
   // 根据 id 解析为具体的请求类型
   bytes  payload = 6;
+
+  // MQTT 远程响应路由；近程 WebSocket 可忽略。
+  string app_id = 7;
 }
 
 // 响应信封
